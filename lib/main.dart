@@ -49,11 +49,21 @@ class _Inicio extends State<Inicio> {
           constraints: const BoxConstraints(maxWidth: 680),
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: [
-              const Lista<Alumnos>('Matrícula'),
-              const Lista<Materias>('Código'),
-              const Asignacion(),
-            ][pagina],
+            child: Column(
+              children: [
+                const Resumen(),
+                Expanded(
+                  child: IndexedStack(
+                    index: pagina,
+                    children: const [
+                      Lista<Alumnos>('Matrícula'),
+                      Lista<Materias>('Código'),
+                      Asignacion(),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -91,11 +101,7 @@ class Lista<T extends Catalogo> extends StatelessWidget {
                   enabled: clave == null,
                   decoration: InputDecoration(labelText: etiqueta),
                   onChanged: (v) => id = v.trim().toUpperCase(),
-                  validator: (_) => id.isEmpty
-                      ? 'Campo obligatorio'
-                      : clave == null && modelo.datos.containsKey(id)
-                      ? 'Ya existe'
-                      : null,
+                  validator: (_) => clave == null ? modelo.validarId(id) : null,
                 ),
                 TextFormField(
                   initialValue: nombre,
@@ -182,20 +188,32 @@ class Lista<T extends Catalogo> extends StatelessWidget {
   }
 }
 
-class Asignacion extends StatefulWidget {
-  const Asignacion({super.key});
+class Resumen extends StatelessWidget {
+  const Resumen({super.key});
   @override
-  State<Asignacion> createState() => _Asignacion();
+  Widget build(BuildContext context) {
+    final a = context.select<Alumnos, int>((p) => p.datos.length);
+    final m = context.select<Materias, int>((p) => p.datos.length);
+    final c = context.select<Cursos, int>((p) => p.total);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Text(
+        'Alumnos: $a · Materias: $m · Inscripciones: $c',
+        textAlign: TextAlign.center,
+      ),
+    );
+  }
 }
 
-class _Asignacion extends State<Asignacion> {
-  String? materia;
-  Set<String> seleccion = {};
+class Asignacion extends StatelessWidget {
+  const Asignacion({super.key});
   @override
   Widget build(BuildContext context) {
     final materias = context.watch<Materias>().datos;
     final alumnos = context.watch<Alumnos>().datos;
     final cursos = context.watch<Cursos>();
+    final materia = cursos.materia;
+    final seleccion = cursos.seleccion;
     if (materias.isEmpty) {
       return const Center(child: Text('Agrega una materia para comenzar.'));
     }
@@ -209,10 +227,9 @@ class _Asignacion extends State<Asignacion> {
             for (final e in materias.entries)
               DropdownMenuItem(value: e.key, child: Text(e.value)),
           ],
-          onChanged: (v) => setState(() {
-            materia = v;
-            seleccion = cursos.inscritos(v!).toSet();
-          }),
+          onChanged: (v) {
+            if (v != null) context.read<Cursos>().elegir(v);
+          },
         ),
         if (materia != null) ...[
           Text(
@@ -223,17 +240,11 @@ class _Asignacion extends State<Asignacion> {
             CheckboxListTile(
               title: Text(e.value),
               value: seleccion.contains(e.key),
-              onChanged: (v) => setState(() {
-                if (v == true) {
-                  seleccion.add(e.key);
-                } else {
-                  seleccion.remove(e.key);
-                }
-              }),
+              onChanged: (v) => context.read<Cursos>().marcar(e.key, v == true),
             ),
           FilledButton(
             onPressed: () {
-              context.read<Cursos>().asignar(materia!, seleccion);
+              context.read<Cursos>().confirmar();
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('Inscripciones guardadas')),
               );

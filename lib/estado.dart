@@ -5,14 +5,21 @@ class Catalogo extends ChangeNotifier {
   Catalogo(this._datos);
   final Map<String, String> _datos;
   Map<String, String> get datos => Map.unmodifiable(_datos);
+  String? validarId(String id) {
+    if (id.trim().isEmpty) return 'Campo obligatorio';
+    return _datos.containsKey(id.trim().toUpperCase()) ? 'Ya existe' : null;
+  }
+
   void guardar(String id, String nombre) {
     if (id.trim().isEmpty || nombre.trim().isEmpty) throw ArgumentError();
-    _datos[id.trim()] = nombre.trim();
+    final clave = id.trim().toUpperCase();
+    if (_datos[clave] == nombre.trim()) return;
+    _datos[clave] = nombre.trim();
     notifyListeners();
   }
 
   void eliminar(String id) {
-    _datos.remove(id);
+    if (_datos.remove(id) == null) return;
     notifyListeners();
   }
 }
@@ -40,10 +47,39 @@ class Cursos extends ChangeNotifier {
     notifyListeners();
   }
 
+  // El borrador sobrevive a la navegación hasta cambiar de materia.
+  String? _materia;
+  String? get materia => _materia;
+  Set<String> _seleccion = {};
+  Set<String> get seleccion => Set.unmodifiable(_seleccion);
+  int get total => _grupos.values.fold(0, (n, g) => n + g.length);
+  void elegir(String id) {
+    _materia = id;
+    _seleccion = inscritos(id).toSet();
+    notifyListeners();
+  }
+
+  void marcar(String id, bool incluir) {
+    if (_materia == null) return;
+    if (incluir ? _seleccion.add(id) : _seleccion.remove(id)) notifyListeners();
+  }
+
+  void confirmar() {
+    if (_materia != null) asignar(_materia!, _seleccion);
+  }
+
   void sincronizar(Alumnos a, Materias m) {
     final antes = _grupos.length;
     _grupos.removeWhere((id, _) => !m.datos.containsKey(id));
     var cambio = antes != _grupos.length;
+    if (_materia != null && !m.datos.containsKey(_materia)) {
+      _materia = null;
+      _seleccion.clear();
+      cambio = true;
+    }
+    final cantidad = _seleccion.length;
+    _seleccion.retainAll(a.datos.keys);
+    if (cantidad != _seleccion.length) cambio = true;
     for (final grupo in _grupos.values) {
       final n = grupo.length;
       grupo.retainAll(a.datos.keys);
