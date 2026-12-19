@@ -1,29 +1,40 @@
-# EduManager · Centralización del estado y sincronización visual
+# EduManager · Persistencia de datos en Cloud Firestore
 
-APE de Aplicaciones Móviles. El CRUD de alumnos y materias funciona en memoria durante la sesión, sin servidor ni base de datos.
+APE de Aplicaciones Móviles. La rama ape-firestore amplía el CRUD con Provider. Usa las API REST de Firebase Authentication y Firestore mediante http. No requiere FlutterFire CLI.
 
-## Cómo comprobarlo
+## Configurar Firebase para la práctica
 
-1. En Alumnos, registra a Ana con la matrícula A004. El total pasa de tres a cuatro.
-2. En Cursos, elige Matemáticas II, marca a Ana y pulsa Guardar curso. El resumen muestra una inscripción.
-3. En Alumnos, toca Ana y cambia su nombre a Ana Ruiz. Vuelve a Cursos. La materia sigue abierta y Ana Ruiz sigue marcada.
-4. Elimina a Ana Ruiz desde Alumnos. El total vuelve a tres y las inscripciones a cero. Cursos descarta también la selección temporal.
-
-## Arquitectura
-
-En lib/estado.dart, Alumnos y Materias heredan el CRUD de Catalogo. Cursos mantiene la materia activa, la selección temporal y los grupos confirmados. Cambiar de materia sustituye el borrador por las inscripciones guardadas de la nueva materia.
-
-En lib/main.dart, MultiProvider comparte las instancias y ChangeNotifierProxyProvider2 sincroniza Cursos con los catálogos. Las pantallas observan los datos con watch. Resumen usa select para escuchar solo los totales. Las acciones de curso usan read. IndexedStack conserva las pestañas y setState solo cambia la navegación.
-
-## Ejecución y pruebas
-
-Con Flutter 3.50.3 y Dart 3.14.3, desde la raíz:
+1. En https://console.firebase.google.com/ crea o selecciona un proyecto de pruebas. Registra una app web y copia projectId y apiKey de su configuración.
+2. En Authentication activa Correo electrónico/contraseña y agrega un usuario de prueba. La app inicia sesión con esa cuenta.
+3. En Firestore Database crea la base (default) en modo de producción. En Reglas publica firestore.rules en el proyecto de pruebas. Si ya hay reglas, integra solo el bloque de academias y revisa que otras reglas no permitan acceso general.
+4. Copia firebase.example.json como firebase.local.json en la raíz y sustituye los dos valores. No incluyas contraseñas ni claves de servicio. El archivo local está excluido de Git.
+5. Con Flutter instalado, desde la raíz ejecuta:
 
 ```sh
 flutter pub get
-flutter analyze
-flutter test
-flutter run -d chrome
+flutter run -d chrome --dart-define-from-file=firebase.local.json
 ```
 
-Las tres pruebas de test/widget_test.dart comprueban duplicados y eliminación de vínculos, navegación y sincronización visual del CRUD.
+Sin parámetros se abre Demo local, que pierde los cambios al cerrar.
+
+## Verificación en la nube
+
+Inicia sesión, crea A004, inscríbelo en Matemáticas II y guarda el curso. Espera a que aparezca Sincronizado. Comprueba academias/{uid} en la consola. Cierra la app, entra con la misma cuenta y vuelve a elegir la materia. A004 debe seguir marcado. Elimínalo y repite la verificación. Usa datos ficticios.
+
+## Funcionamiento y alcance
+
+- lib/firestore.dart obtiene el token de identidad, lo renueva ante un 401 y usa GET y PATCH autenticados. Cada usuario accede a su documento. El campo datos contiene un texto JSON con alumnos, materias y grupos. El campo revision aumenta con cada escritura.
+- lib/sesion.dart carga al iniciar, guarda cambios confirmados en orden y evita escribir selecciones provisionales. Los ejemplos iniciales se envían con el primer cambio. La precondición de versión evita sobrescribir cambios de otra sesión.
+- Ante un fallo de red, conserva abierta la aplicación y pulsa Reintentar. Si otra sesión modificó el documento, anota los cambios locales, reinicia para cargar la última versión y vuelve a aplicarlos. No hay fusión automática ni cola persistente sin conexión.
+- Diseño para grupos pequeños. Cada escritura reemplaza el conjunto completo. No hay escucha en tiempo real entre dispositivos.
+
+## Pruebas locales
+
+```sh
+flutter analyze
+flutter test
+```
+
+Tres pruebas de estado e interfaz y dos de persistencia con respuestas simuladas. La comprobación en Firebase real requiere configurar el proyecto y publicar sus reglas.
+
+[Firestore REST](https://firebase.google.com/docs/firestore/use-rest-api) · [Authentication REST](https://firebase.google.com/docs/reference/rest/auth)
