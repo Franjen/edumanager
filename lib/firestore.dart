@@ -8,7 +8,7 @@ const proyecto = String.fromEnvironment('FIREBASE_PROJECT_ID');
 const clave = String.fromEnvironment('FIREBASE_API_KEY');
 
 /// Firebase Authentication y Cloud Firestore mediante sus API REST.
-class Firestore implements Almacen {
+class Firestore implements Almacen, Versionado {
   final http.Client cliente;
   final String proyectoId, apiKey;
   Firestore(this.cliente, this.proyectoId, this.apiKey);
@@ -80,12 +80,18 @@ class Firestore implements Almacen {
     if (r.statusCode == 404) return null;
     if (r.statusCode != 200) throw StateError('Error de lectura');
     final doc = jsonDecode(utf8.decode(r.bodyBytes));
-    _version = doc['updateTime'];
+    final marca = doc['updateTime'] as String;
     final f = doc['fields'];
     return {
+      '_marca': marca,
       ...jsonDecode(f['datos']['stringValue']) as Map<String, dynamic>,
       'revision': int.parse(f['revision']['integerValue']),
     };
+  }
+
+  @override
+  void aceptar(Map<String, dynamic> d) {
+    _version = d["_marca"] as String;
   }
 
   @override

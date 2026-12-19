@@ -1,8 +1,17 @@
+import 'dart:async';
+
+import 'academia.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
 import 'estado.dart';
+
+// Solo aceptar la marca de una lectura aplicada a los modelos.
+abstract interface class Versionado {
+  void aceptar(Map<String, dynamic> d);
+}
 
 abstract interface class Almacen {
   Future<Map<String, dynamic>?> leer();
@@ -38,13 +47,69 @@ class Sesion extends ChangeNotifier {
       modelo.addListener(_cambio);
     }
   }
-  static Future<Sesion> abrir(Almacen a) async => Sesion._(a, await a.leer());
-  Map<String, dynamic> get datos => {
-    'alumnos': alumnos.datos,
-    'materias': materias.datos,
-    'grupos': cursos.grupos,
-  };
+  StreamSubscription<void>? _suscripcion;
+  bool _aplicando = false;
+  static Future<Sesion> abrir(Almacen a, {Stream<void>? pulsos}) async {
+    final d = await a.leer();
+    final sesion = Sesion._(
+      a,
+      d == null
+          ? null
+          : {...Academia.fromJson(d).toJson(), 'revision': d['revision']},
+    );
+    if (a is Versionado && d != null) {
+      (a as Versionado).aceptar(d);
+    }
+    sesion._suscripcion = pulsos
+        ?.asyncMap((_) => sesion.actualizar())
+        .listen((_) {});
+    return sesion;
+  }
+
+  Map<String, dynamic> get datos =>
+      Academia(alumnos.datos, materias.datos, cursos.grupos).toJson();
+
+  // Una lectura nunca debe sustituir una edición local pendiente.
+  Future<void> actualizar() async {
+    if (_cerrado ||
+        _ocupado ||
+        cursos.hayBorrador ||
+        jsonEncode(datos) != _ultimo) {
+      return;
+    }
+    _ocupado = true;
+    try {
+      final d = await almacen.leer();
+      if (_cerrado || cursos.hayBorrador || jsonEncode(datos) != _ultimo) {
+        return;
+      }
+      if (d != null && (d['revision'] as int) > revision) {
+        final remoto = Academia.fromJson(d);
+        if (almacen is Versionado) {
+          (almacen as Versionado).aceptar(d);
+        }
+        _aplicando = true;
+        alumnos.reemplazar(remoto.alumnos);
+        materias.reemplazar(remoto.materias);
+        cursos.reemplazar(remoto.grupos, materias);
+        revision = d['revision'];
+        _ultimo = jsonEncode(datos);
+      }
+      estado = 'Sincronizado';
+    } catch (_) {
+      estado = 'Lectura fallida';
+    } finally {
+      _aplicando = false;
+      _ocupado = false;
+      if (!_cerrado) {
+        notifyListeners();
+        await guardar();
+      }
+    }
+  }
+
   void _cambio() {
+    if (_aplicando) return;
     cursos.sincronizar(alumnos, materias);
     guardar();
   }
@@ -73,6 +138,7 @@ class Sesion extends ChangeNotifier {
   @override
   void dispose() {
     _cerrado = true;
+    _suscripcion?.cancel();
     for (final modelo in [alumnos, materias, cursos]) {
       modelo.dispose();
     }

@@ -5,6 +5,13 @@ class Catalogo extends ChangeNotifier {
   Catalogo(this._datos);
   final Map<String, String> _datos;
   Map<String, String> get datos => Map.unmodifiable(_datos);
+  void reemplazar(Map<String, String> valores) {
+    _datos
+      ..clear()
+      ..addAll(valores);
+    notifyListeners();
+  }
+
   String? validarId(String id) {
     if (id.trim().isEmpty) return 'Campo obligatorio';
     return _datos.containsKey(id.trim().toUpperCase()) ? 'Ya existe' : null;
@@ -50,6 +57,17 @@ class Cursos extends ChangeNotifier {
       _grupos.map((k, v) => MapEntry(k, v.toList()..sort()));
   Set<String> inscritos(String id) =>
       Set.unmodifiable(_grupos[id] ?? <String>{});
+  bool get hayBorrador =>
+      _materia != null && !setEquals(_seleccion, inscritos(_materia!));
+  void reemplazar(Map<String, List<String>> valores, Materias materias) {
+    _grupos
+      ..clear()
+      ..addAll(valores.map((k, v) => MapEntry(k, v.toSet())));
+    if (!materias.datos.containsKey(_materia)) _materia = null;
+    _seleccion = _materia == null ? {} : inscritos(_materia!).toSet();
+    notifyListeners();
+  }
+
   void asignar(String id, Iterable<String> alumnos) {
     _grupos[id] = alumnos.toSet();
     notifyListeners();

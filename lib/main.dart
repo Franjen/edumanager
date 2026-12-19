@@ -31,7 +31,10 @@ class _Acceso extends State<Acceso> {
       final db = Firestore(cliente, proyecto, clave);
       await db.ingresar(correo.text.trim(), password.text);
       password.clear();
-      final nueva = await Sesion.abrir(db);
+      final nueva = await Sesion.abrir(
+        db,
+        pulsos: Stream<void>.periodic(const Duration(seconds: 30), (_) {}),
+      );
       if (!mounted) {
         nueva.dispose();
         return;
@@ -376,7 +379,9 @@ class Indicador extends StatelessWidget {
     }
     return TextButton(
       style: TextButton.styleFrom(foregroundColor: Colors.white),
-      onPressed: sesion.guardar,
+      onPressed: sesion.estado.startsWith("Pendiente")
+          ? sesion.guardar
+          : sesion.actualizar,
       child: Text(sesion.estado),
     );
   }
