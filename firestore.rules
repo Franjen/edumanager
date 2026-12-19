@@ -1,0 +1,16 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  match /academias/{uid} {
+   function propietario() { return request.auth != null && request.auth.uid == uid; }
+   function valido() {
+    return request.resource.data.keys().hasOnly(['datos','revision'])
+     && request.resource.data.datos is string
+     && request.resource.data.revision is int;
+   }
+   allow get: if propietario();
+   allow create: if propietario() && valido() && request.resource.data.revision == 1;
+   allow update: if propietario() && valido() && request.resource.data.revision == resource.data.revision + 1;
+  }
+ }
+}

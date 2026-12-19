@@ -3,19 +3,122 @@ import 'package:provider/provider.dart';
 
 import 'estado.dart';
 
-void main() => runApp(const EduManager());
+import 'package:http/http.dart' as http;
+
+import 'firestore.dart';
+import 'sesion.dart';
+
+void main() => runApp(const Acceso());
+
+class Acceso extends StatefulWidget {
+  const Acceso({super.key});
+  @override
+  State<Acceso> createState() => _Acceso();
+}
+
+class _Acceso extends State<Acceso> {
+  final cliente = http.Client();
+  final correo = TextEditingController(), password = TextEditingController();
+  Sesion? sesion;
+  String? error;
+  bool ocupado = false;
+  Future<void> entrar() async {
+    setState(() {
+      ocupado = true;
+      error = null;
+    });
+    try {
+      final db = Firestore(cliente, proyecto, clave);
+      await db.ingresar(correo.text.trim(), password.text);
+      password.clear();
+      final nueva = await Sesion.abrir(db);
+      if (!mounted) {
+        nueva.dispose();
+        return;
+      }
+      setState(() => sesion = nueva);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => error =
+              'Revisa tus datos, la conexión y los permisos de Firebase.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => ocupado = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    sesion?.dispose();
+    cliente.close();
+    correo.dispose();
+    password.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (proyecto.isEmpty && clave.isEmpty) return const EduManager();
+    if (sesion != null) return EduManager(sesion: sesion);
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(
+        appBar: AppBar(title: const Text('EduManager · Firebase')),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.all(24),
+              children: [
+                TextField(
+                  controller: correo,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                    labelText: 'Correo electrónico',
+                  ),
+                ),
+                TextField(
+                  controller: password,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'Contraseña'),
+                ),
+                if (error != null) Text(error!),
+                const SizedBox(height: 18),
+                FilledButton(
+                  onPressed: ocupado ? null : entrar,
+                  child: Text(ocupado ? 'Cargando…' : 'Iniciar sesión'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class EduManager extends StatelessWidget {
-  const EduManager({super.key});
+  const EduManager({super.key, this.sesion});
+  final Sesion? sesion;
   @override
   Widget build(BuildContext context) => MultiProvider(
     providers: [
-      ChangeNotifierProvider(create: (_) => Alumnos()),
-      ChangeNotifierProvider(create: (_) => Materias()),
-      ChangeNotifierProxyProvider2<Alumnos, Materias, Cursos>(
-        create: (_) => Cursos(),
-        update: (_, a, m, c) => c!..sincronizar(a, m),
-      ),
+      if (sesion != null) ...[
+        ChangeNotifierProvider.value(value: sesion!),
+        ChangeNotifierProvider.value(value: sesion!.alumnos),
+        ChangeNotifierProvider.value(value: sesion!.materias),
+        ChangeNotifierProvider.value(value: sesion!.cursos),
+      ] else ...[
+        ChangeNotifierProvider(create: (_) => Alumnos()),
+        ChangeNotifierProvider(create: (_) => Materias()),
+        ChangeNotifierProxyProvider2<Alumnos, Materias, Cursos>(
+          create: (_) => Cursos(),
+          update: (_, a, m, c) => c!..sincronizar(a, m),
+        ),
+      ],
     ],
     child: MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -42,7 +145,10 @@ class _Inicio extends State<Inicio> {
   int pagina = 0;
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('EduManager')),
+    appBar: AppBar(
+      title: const Text('EduManager'),
+      actions: const [Indicador()],
+    ),
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(
@@ -246,13 +352,32 @@ class Asignacion extends StatelessWidget {
             onPressed: () {
               context.read<Cursos>().confirmar();
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Inscripciones guardadas')),
+                const SnackBar(content: Text('Selección confirmada')),
               );
             },
             child: const Text('Guardar curso'),
           ),
         ],
       ],
+    );
+  }
+}
+
+class Indicador extends StatelessWidget {
+  const Indicador({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final sesion = context.watch<Sesion?>();
+    if (sesion == null) {
+      return const Padding(
+        padding: EdgeInsets.all(10),
+        child: Text('Demo local'),
+      );
+    }
+    return TextButton(
+      style: TextButton.styleFrom(foregroundColor: Colors.white),
+      onPressed: sesion.guardar,
+      child: Text(sesion.estado),
     );
   }
 }

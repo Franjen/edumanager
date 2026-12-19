@@ -25,21 +25,29 @@ class Catalogo extends ChangeNotifier {
 }
 
 class Alumnos extends Catalogo {
-  Alumnos()
-    : super({
-        'A001': 'Juan Pérez',
-        'A002': 'María García',
-        'A003': 'Carlos Ruiz',
-      });
+  Alumnos([Map<String, String>? inicial])
+    : super(
+        inicial ??
+            {
+              'A001': 'Juan Pérez',
+              'A002': 'María García',
+              'A003': 'Carlos Ruiz',
+            },
+      );
 }
 
 class Materias extends Catalogo {
-  Materias() : super({'MAT-202': 'Matemáticas II', 'INF-101': 'Programación'});
+  Materias([Map<String, String>? inicial])
+    : super(
+        inicial ?? {'MAT-202': 'Matemáticas II', 'INF-101': 'Programación'},
+      );
 }
 
 /// Conserva las selecciones y descarta referencias eliminadas.
 class Cursos extends ChangeNotifier {
   final _grupos = <String, Set<String>>{};
+  Map<String, List<String>> get grupos =>
+      _grupos.map((k, v) => MapEntry(k, v.toList()..sort()));
   Set<String> inscritos(String id) =>
       Set.unmodifiable(_grupos[id] ?? <String>{});
   void asignar(String id, Iterable<String> alumnos) {
